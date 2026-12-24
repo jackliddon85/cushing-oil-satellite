@@ -1,0 +1,10 @@
+numpy
+pandas
+rasterio
+requests
+pillow
+opencv-python-headless
+scipy
+scikit-image
+matplotlib
+xlrd
