@@ -1,84 +1,62 @@
-# Measuring oil storage from space
+# Measuring oil storage from satellite images
 
-Can free satellite images show how much oil is in storage? **Roughly, yes. Week to week, no.**
+I tried to work out how much oil is sitting in the tanks at Cushing, Oklahoma, by measuring the shadows inside them in free satellite images. Cushing is where US WTI crude futures are delivered, so a lot of people watch how full it is.
 
-This project estimates how full the tanks at Cushing, Oklahoma are from the shadows inside them, then checks the estimates against official US figures. Cushing is the delivery point for US WTI crude oil futures, so its stock level is closely watched.
+**Did it work?** Sort of. It can tell when stocks are high or low, but I was out by 2.9 million barrels on average, on stocks of 21 to 61 million. That's nowhere near good enough to follow weekly changes.
 
 ![Satellite readings against official stocks for three winters](charts/three_winters.png)
 
+## Why I built it
+
+Most of my projects have been in sports prediction markets, looking for small quantitative edges. I wanted to know if I could do the same in financial markets, and oil seemed like a fun place to start.
+
 ## How it works
 
-Many oil tanks have a roof that floats on the oil. When the tank empties, the roof sinks and the tank wall casts a longer shadow on it.
+A lot of oil tanks have a roof that floats on the oil. When the tank empties, the roof drops and the wall casts a bigger shadow inside. Measure the shadow and you can work out how full the tank is.
 
-1. **Download** Sentinel-2 images of Cushing (free, 10 m pixels).
-2. **Find** the large tanks automatically: 199 detected, 158 used.
-3. **Align** each image to a reference using roads and fields.
-4. **Measure** each roof's depth by drawing the tank at many depths and keeping the best match.
-5. **Add up** the tanks and compare with weekly figures from the US Energy Information Administration (EIA).
-
-![Map of detected tanks](charts/tank_map.png)
+1. Download winter images of Cushing, when the sun is low and the shadows are long.
+2. Find the big storage tanks. I ended up using 158.
+3. Line every image up using roads and fields.
+4. Work out how far down each roof is, and turn that into barrels.
+5. Add it all up and check it against the official weekly figures from the US Energy Information Administration (EIA).
 
 ## Results
 
 | Test | Average miss (million barrels) |
 |---|---|
-| Winter 2019-20, predicted using only the other two winters (5 images) | 2.3 |
-| Same winter, guessing the average of the other two | 3.6 |
-| All 24 images, each predicted from the other 23 | 2.9 |
+| Winter 2019-20, predicted from the other two winters | **2.3** |
+| Same winter, just guessing the average of the other two | 3.6 |
+| All 24 images, each predicted from the rest | 2.9 |
 
-Official stocks ranged from 21 to 61 million barrels on these dates.
+The 2.3 comes with a catch. My first go at that winter missed by 5.0, and I then fixed how the images were lined up, so it isn't a completely blind test. The [full story, including what went wrong, is here](docs/validation.md).
 
-The overall correlation is 0.98, but that mostly reflects big differences *between* winters. Within a winter it is 0.82 (2020-21), 0.57 (2019-20) and 0.03 (2025-26).
+## Why you couldn't trade it
 
-For comparison, `baseline.py` forecasts the next weekly change from past EIA figures alone and misses by 0.9 million barrels on average. **The satellite method does not beat that, so it is not a trading signal.**
+- **The error is bigger than the thing you'd be trading on.** I miss by 2.9 million barrels. Stocks usually move about 1.1 million in a week.
+- **A basic forecast does better.** Using only past EIA figures, you can get the weekly change to within 0.9 million on average.
+- **It's incredibly sensitive.** Shift an image north or south by one metre and the answer moves by about 5 million barrels. Each pixel covers 10 metres.
+- **There are big gaps.** It only works in low winter sun, and cloud ruins some of those days too.
 
-## What went wrong along the way
+I never tested it against prices. It wasn't accurate enough to be worth it.
 
-- **The first result was too good.** On winter 2025-26 alone, the correlation was 0.98. The sun was climbing over the same weeks that stocks rose, and higher sun shortens shadows, which makes tanks look fuller.
-- **It then failed on winter 2020-21**, when stocks fell while the sun climbed. After that I used only images with the sun below about 34 degrees.
-- **It failed again on winter 2019-20**, with an average miss of 5.0. One image was about 13 m out of place. I switched to aligning images on roads and fields instead of tanks.
-
-The alignment fix came after seeing the 2019-20 failure, so 2.3 is not a fully blind result. The fix also made winter 2025-26 worse. A new, untouched winter would be a fairer test.
-
-## Limitations
-
-- It only works from about mid-November to early February, when the sun is low enough.
-- A shadow is only two or three pixels long, so being a metre or two out changes the answer.
-- All tank walls are assumed to be 14.6 m high.
-- The 158 tanks were chosen as those whose roofs visibly moved in winter 2025-26. Smaller tanks are left out.
-- Some tank detections are wrong (see the map).
-
-## Run it
-
-To redraw the chart without downloading any images:
+## Try it
 
 ```
 pip install -r requirements.txt
-python compare.py
+python src/compare.py
 ```
 
-To run everything:
+That redraws the chart from my saved readings. If you want to run the whole thing from the raw images, [here's how](docs/reproduce.md).
+
+## What's in here
 
 ```
-python download_sentinel2.py --start 2019-11-15 --end 2020-02-04
-python download_sentinel2.py --start 2020-11-15 --end 2021-02-04
-python download_sentinel2.py --start 2025-11-15 --end 2026-02-04
-python measure_tanks.py
-python compare.py
+src/      the Python scripts
+data/     EIA figures, the tank list and my readings
+charts/   the results chart and tank map
+docs/     what went wrong, and how to run it yourself
 ```
-
-The downloader may save some images I did not use. Three are rejected by date in `measure_tanks.py` for cloud or snow. Check any others by eye in `cushing_s2/previews`.
-
-| File | What it does |
-|---|---|
-| `download_sentinel2.py` | Downloads the Cushing area from each satellite pass |
-| `find_tanks.py` | Finds the large tanks and draws the map |
-| `measure_tanks.py` | Estimates the oil in each tank from its shadow |
-| `compare.py` | Compares the readings with EIA figures and draws the chart |
-| `baseline.py` | The simple forecasts to beat |
 
 ## Credits
 
-Contains modified Copernicus Sentinel data 2019-2026, accessed through Earth Search by Element 84. Stock figures are from the US Energy Information Administration.
-
-Built with AI help (Claude) on the code and analysis. This is a learning project, not financial advice.
+Contains modified Copernicus Sentinel data 2019-2026, downloaded through Earth Search by Element 84. Stock figures are from the EIA. I built this with AI help (Claude) on the code and analysis. It's a learning project, not financial advice.
